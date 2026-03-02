@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kanban Tecnologia</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @media print { 
+            .no-print { display: none !important; }
+            .print-template { display: none !important; }
+            .print-template.active { display: block !important; }
+        }
+        .dragging { opacity: 0.5; }
+        .drop-zone-active { border: 2px dashed #3b82f6; background: rgba(59, 130, 246, 0.05); }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <header class="flex justify-between items-center mb-10 no-print">
+            <div>
+                <h1 class="text-3xl font-bold bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">Kanban Tecnologia CSSL (local)</h1>
+                <p class="text-slate-500 text-sm">Gestão de dados e produtividade</p>
+            </div>
+            <div class="flex gap-3 items-center">
+                <select id="templateSelect" class="bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-lg text-sm transition">
+                    <option value="simple">Relatório Simples</option>
+                    <option value="weekly">Relatório Semanal</option>
+                </select>
+                <button onclick="prepareAndPrint()" class="bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-lg text-sm transition">
+                    <i class="fas fa-print mr-2"></i>Imprimir Relatório
+                </button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-10 no-print" id="statsGrid">
+            </div>
+
+        <div class="max-w-xl mx-auto mb-10 no-print flex gap-2 flex-wrap items-center">
+            <input type="text" id="taskInput" placeholder="Nova tarefa..." class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 transition">
+            <select id="etiquetaSelect" class="bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 transition">
+                <option value="NÃO URGENTE">NÃO URGENTE</option>
+                <option value="URGENTE">URGENTE</option>
+                <option value="GRAVE">GRAVE</option>
+            </select>
+            <select id="responsavelSelect" class="bg-slate-800 border border-slate-700 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 transition">
+                <option value="">SEM RESPONSÁVEL</option>
+                <option value="DANIEL">DANIEL</option>
+                <option value="VINICIUS">VINICIUS</option>
+                <option value="GUILHERME">GUILHERME</option>
+                <option value="OUTRO">OUTRO...</option>
+            </select>
+            <button onclick="addNewTask()" class="bg-blue-600 hover:bg-blue-500 px-6 py-3 rounded-lg font-bold transition shadow-lg shadow-blue-900/20">
+                ADICIONAR
+            </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 no-print mb-4">
+            <h3 class="text-blue-400 font-bold flex justify-between px-2 text-xs uppercase tracking-widest">
+                A Fazer <span id="count-todo" class="bg-slate-800 px-2 rounded text-slate-400">0</span>
+            </h3>
+            <h3 class="text-amber-400 font-bold flex justify-between px-2 text-xs uppercase tracking-widest">
+                Em Progresso <span id="count-doing" class="bg-slate-800 px-2 rounded text-slate-400">0</span>
+            </h3>
+            <h3 class="text-emerald-400 font-bold flex justify-between px-2 text-xs uppercase tracking-widest">
+                Concluído <span id="count-done" class="bg-slate-800 px-2 rounded text-slate-400">0</span>
+            </h3>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 no-print">
+            <div class="bg-slate-800/30 border border-slate-800 rounded-2xl p-4 min-h-[400px] max-h-[600px] overflow-y-auto">
+                <div id="todo" class="space-y-3" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="clearStatus(event)"></div>
+            </div>
+
+            <div class="bg-slate-800/30 border border-slate-800 rounded-2xl p-4 min-h-[400px] max-h-[600px] overflow-y-auto">
+                <div id="doing" class="space-y-3" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="clearStatus(event)"></div>
+            </div>
+
+            <div class="bg-slate-800/30 border border-slate-800 rounded-2xl p-4 min-h-[400px] max-h-[600px] overflow-y-auto">
+                <div id="done" class="space-y-3" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="clearStatus(event)"></div>
+            </div>
+        </div>
+
+        <div id="printSimple" class="hidden print:block text-black bg-white p-8 rounded-lg print-template">
+            <h1 class="text-2xl font-bold mb-4 border-b pb-2">Relatório de Atividades - Tecnologia CSSL</h1>
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-gray-100">
+                        <th class="p-2 border">Data</th>
+                        <th class="p-2 border">Atividade</th>
+                        <th class="p-2 border">Status Atual</th>
+                    </tr>
+                </thead>
+                <tbody id="printTableBody">
+                    </tbody>
+            </table>
+        </div>
+
+        <div id="printWeekly" class="hidden print:block text-black bg-white p-8 rounded-lg print-template">
+            <h1 class="text-2xl font-bold mb-4">RELATÓRIO SEMANAL</h1>
+            <p class="mb-4">Período: <span id="weeklyPeriod"></span></p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                <div class="p-4 border">
+                    <h2 class="font-bold mb-2">Tarefas Concluídas</h2>
+                    <p id="weeklyDoneCount" class="text-3xl text-center">0</p>
+                </div>
+                <div class="p-4 border">
+                    <h2 class="font-bold mb-2">Pendências</h2>
+                    <p id="weeklyPendencias" class="text-3xl text-center">0</p>
+                </div>
+            </div>
+            <h2 class="font-bold mb-2">Resumo das Atividades</h2>
+            <ul id="weeklyResumo" class="list-disc pl-5 mb-6"></ul>
+        </div>
+    </div>
+
+    <script>
+        // Mini Banco de Dados: Histórico Global
+        let db;
+        try {
+            db = JSON.parse(localStorage.getItem('kanban_db')) || {};
+        } catch (err) {
+            console.warn('dados locais corrompidos, limpando', err);
+            localStorage.removeItem('kanban_db');
+            db = {};
+        }
+        // garante estrutura válida
+        if (!db.activeTasks || typeof db.activeTasks !== 'object') {
+            db.activeTasks = { todo: [], doing: [], done: [] };
+        }
+        if (!Array.isArray(db.history)) {
+            db.history = [];
+        }
+        // normalize existing entries
+        ['todo','doing','done'].forEach(col => {
+            db.activeTasks[col] = db.activeTasks[col].map(t => ({ responsavel:'', ...t }));
+        });
+        db.history = db.history.map(t => ({ responsavel:'', ...t }));
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderBoard();
+            updateStats();
+
+            // adiciona evento Enter para inputs
+            const taskInput = document.getElementById('taskInput');
+            const etiquetaSelect = document.getElementById('etiquetaSelect');
+            const responsavelSelect = document.getElementById('responsavelSelect');
+            [taskInput, etiquetaSelect, responsavelSelect].forEach(el => {
+                el.addEventListener('keypress', e => {
+                    if (e.key === 'Enter') addNewTask();
+                });
+            });
+        });
+
+        // chamada antes de imprimir
+        function prepareAndPrint() {
+            updatePrintTemplates();
+            window.print();
+        }
+
+        function updatePrintTemplates() {
+            const sel = document.getElementById('templateSelect').value;
+            document.querySelectorAll('.print-template').forEach(el => el.classList.remove('active'));
+            const target = sel === 'weekly' ? 'printWeekly' : 'printSimple';
+            document.getElementById(target).classList.add('active');
+            if (sel === 'weekly') populateWeekly();
+        }
+
+        function populateWeekly() {
+            const now = new Date();
+            const first = new Date(now);
+            // Monday as start of week
+            first.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+            const last = new Date(first);
+            last.setDate(first.getDate() + 6);
+            const fmt = d => d.toLocaleDateString('pt-BR');
+            document.getElementById('weeklyPeriod').innerText = `${fmt(first)} a ${fmt(last)}`;
+
+            const doneCount = db.activeTasks.done.length;
+            document.getElementById('weeklyDoneCount').innerText = doneCount;
+            const pendencias = db.activeTasks.todo.length + db.activeTasks.doing.length;
+            document.getElementById('weeklyPendencias').innerText = pendencias;
+
+            const resumoEl = document.getElementById('weeklyResumo');
+            resumoEl.innerHTML = db.history.slice(-5).map(t => `<li>${t.text}</li>`).join('');
+        }
+
+        function allowDrop(ev) { ev.preventDefault(); ev.currentTarget.classList.add('drop-zone-active'); }
+        function clearStatus(ev) { ev.currentTarget.classList.remove('drop-zone-active'); }
+
+        function drag(ev) {
+            ev.dataTransfer.setData("text", ev.target.id);
+            ev.target.classList.add('dragging');
+        }
+
+        function drop(ev) {
+            ev.preventDefault();
+            ev.currentTarget.classList.remove('drop-zone-active');
+            const id = ev.dataTransfer.getData("text");
+            const targetCol = ev.currentTarget.id;
+            
+            // Lógica de atualização do banco
+            moveTaskData(id, targetCol);
+        }
+
+        function addNewTask() {
+            const input = document.getElementById('taskInput');
+            if (!input.value.trim()) {
+                console.log('Título vazio, nada adicionado');
+                return;
+            }
+
+            const etiqueta = document.getElementById('etiquetaSelect').value;
+            const etiquetasArray = etiqueta ? [etiqueta] : [];
+            let responsavel = document.getElementById('responsavelSelect').value || '';
+            if (responsavel === 'OUTRO') {
+                const other = prompt('Informe o nome do responsável:');
+                if (other === null) return; // cancelado
+                responsavel = other.trim();
+            }
+
+            console.log('adicionando tarefa', input.value, etiquetasArray, responsavel);
+
+            const newTask = {
+                id: 't-' + Date.now(),
+                text: input.value,
+                etiquetas: etiquetasArray,
+                responsavel: responsavel,
+                date: new Date().toLocaleString('pt-BR'),
+                status: 'todo'
+            };
+
+            db.activeTasks.todo.push(newTask);
+            db.history.push({...newTask}); // Salva no banco permanente
+            
+            saveAndRefresh();
+            input.value = '';
+            document.getElementById('etiquetaSelect').selectedIndex = 0;
+            document.getElementById('responsavelSelect').selectedIndex = 0;
+        }
+
+        function moveTaskData(taskId, newStatus) {
+            let foundTask = null;
+            
+            // Remove da coluna antiga
+            ['todo', 'doing', 'done'].forEach(col => {
+                const idx = db.activeTasks[col].findIndex(t => t.id === taskId);
+                if (idx !== -1) {
+                    foundTask = db.activeTasks[col].splice(idx, 1)[0];
+                }
+            });
+
+            if (foundTask) {
+                foundTask.status = newStatus;
+                db.activeTasks[newStatus].push(foundTask);
+                
+                // Atualiza status no histórico também
+                const hIdx = db.history.findIndex(t => t.id === taskId);
+                if (hIdx !== -1) db.history[hIdx].status = newStatus;
+            }
+            
+            saveAndRefresh();
+        }
+
+        function deleteTask(id) {
+            ['todo', 'doing', 'done'].forEach(col => {
+                db.activeTasks[col] = db.activeTasks[col].filter(t => t.id !== id);
+            });
+            saveAndRefresh();
+        }
+
+        function saveAndRefresh() {
+            try {
+                localStorage.setItem('kanban_db', JSON.stringify(db));
+            } catch (err) {
+                console.error('falha ao salvar no storage', err);
+            }
+            renderBoard();
+            updateStats();
+            // atualizar template ativo para manter métricas corretas
+            updatePrintTemplates();
+        }
+
+        function updateStats() {
+            const total = db.history.length;
+            const done = db.activeTasks.done.length;
+            const doing = db.activeTasks.doing.length;
+            const perc = total > 0 ? Math.round((done / total) * 100) : 0;
+
+            const statsHTML = `
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                    <p class="text-slate-400 text-xs uppercase font-bold">Total Criado</p>
+                    <p class="text-2xl font-bold text-white">${total}</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                    <p class="text-slate-400 text-xs uppercase font-bold">Concluído</p>
+                    <p class="text-2xl font-bold text-emerald-400">${done}</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 col-span-2">
+                    <p class="text-slate-400 text-xs uppercase font-bold mb-2">Progresso Geral (${perc}%)</p>
+                    <div class="w-full bg-slate-700 h-3 rounded-full overflow-hidden">
+                        <div class="bg-blue-500 h-full transition-all duration-500" style="width: ${perc}%"></div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('statsGrid').innerHTML = statsHTML;
+        }
+
+        function renderBoard() {
+            ['todo', 'doing', 'done'].forEach(col => {
+                const container = document.getElementById(col);
+                document.getElementById(`count-${col}`).innerText = db.activeTasks[col].length;
+                container.innerHTML = '';
+                
+                db.activeTasks[col].forEach(task => {
+                    const card = document.createElement('div');
+                    card.id = task.id;
+                        card.className = "bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-lg cursor-grab active:cursor-grabbing hover:border-slate-500 transition-all";
+                    card.draggable = true;
+                    card.ondragstart = drag;
+
+                    // build etiquetas html
+                            let tagsHtml = '';
+                    if (task.etiquetas && task.etiquetas.length) {
+                        tagsHtml = '<div class="mt-2 flex flex-wrap gap-1">' +
+                            task.etiquetas.map(e => {
+                                let colorClass = 'bg-blue-500';
+                                if (e === 'GRAVE') colorClass = 'bg-red-500';
+                                else if (e === 'URGENTE') colorClass = 'bg-orange-500';
+                                else if (e === 'NÃO URGENTE') colorClass = 'bg-yellow-500 text-black';
+                                return `<span class="${colorClass} text-white text-xs px-2 py-1 rounded-full">${e}</span>`;
+                            }).join('') +
+                            '</div>';
+                    }
+                    let respHtml = '';
+                    if (task.responsavel) {
+                        respHtml = `<div class="mt-1 text-xs text-slate-300">👤 ${task.responsavel}</div>`;
+                    }
+
+                    card.innerHTML = `
+                        <div class="flex justify-between items-start">
+                            <p class="text-sm leading-relaxed">${task.text}</p>
+                            <div class="flex items-center gap-2">
+                                <button onclick="editTaskText('${task.id}')" class="text-slate-400 hover:text-slate-100 text-xs"><i class="fas fa-edit"></i></button>
+                                <button onclick="editEtiquetas('${task.id}')" class="text-slate-400 hover:text-slate-100 text-xs"><i class="fas fa-tags"></i></button>
+                                <button onclick="editResponsavel('${task.id}')" class="text-slate-400 hover:text-slate-100 text-xs"><i class="fas fa-user"></i></button>
+                                <button onclick="deleteTask('${task.id}')" class="text-slate-600 hover:text-red-400 ml-2"><i class="fas fa-trash text-xs"></i></button>
+                            </div>
+                        </div>
+                        ${tagsHtml}
+                        ${respHtml}
+                        <div class="mt-3 flex items-center text-[10px] text-slate-500 font-mono">
+                            <i class="far fa-clock mr-1"></i> ${task.date}
+                        </div>
+                    `;
+                    container.appendChild(card);
+                });
+            });
+
+            // Prepara a tabela de impressão
+           const tableBody = document.getElementById('printTableBody');
+
+tableBody.innerHTML = db.history.map(t => {
+
+    let statusTraduzido = '';
+
+    if (t.status === 'todo') statusTraduzido = 'A FAZER';
+    if (t.status === 'doing') statusTraduzido = 'FAZENDO';
+    if (t.status === 'done') statusTraduzido = 'CONCLUÍDO';
+
+    let tagsTxt = '';
+    if (t.etiquetas && t.etiquetas.length) {
+        tagsTxt = ' [' + t.etiquetas.join(', ') + ']';
+    }
+    let respTxt = '';
+    if (t.responsavel) {
+        respTxt = ' (resp: ' + t.responsavel + ')';
+    }
+
+    return `
+        <tr>
+            <td class="p-2 border text-sm">${t.date}</td>
+            <td class="p-2 border text-sm font-bold">${t.text}${tagsTxt}${respTxt}</td>
+            <td class="p-2 border text-sm uppercase">${statusTraduzido}</td>
+        </tr>
+    `;
+}).join('');
+
+        }
+
+        function editTaskText(taskId) {
+            let foundTask = null;
+            ['todo', 'doing', 'done'].forEach(col => {
+                const idx = db.activeTasks[col].findIndex(t => t.id === taskId);
+                if (idx !== -1) foundTask = db.activeTasks[col][idx];
+            });
+            if (!foundTask) return;
+
+            const current = foundTask.text;
+            const answer = prompt('Edite o texto da tarefa:', current);
+            if (answer === null || !answer.trim()) return;
+
+            foundTask.text = answer.trim();
+
+            const hIdx = db.history.findIndex(t => t.id === taskId);
+            if (hIdx !== -1) db.history[hIdx].text = foundTask.text;
+
+            saveAndRefresh();
+        }
+
+        function editEtiquetas(taskId) {
+            // find task in any column
+            let foundTask = null;
+            ['todo', 'doing', 'done'].forEach(col => {
+                const idx = db.activeTasks[col].findIndex(t => t.id === taskId);
+                if (idx !== -1) foundTask = db.activeTasks[col][idx];
+            });
+            if (!foundTask) return;
+
+            // show numerical menu instead of free text
+            const menu =
+                'Escolha etiqueta:\n' +
+                '1 - NÃO URGENTE\n' +
+                '2 - URGENTE\n' +
+                '3 - GRAVE\n' +
+                '4 - OUTRA (especifique)';
+            const choice = prompt(menu, '1');
+            if (choice === null) return; // cancelado
+
+            let etiqueta;
+            if (choice === '1') {
+                etiqueta = 'NÃO URGENTE';
+            } else if (choice === '2') {
+                etiqueta = 'URGENTE';
+            } else if (choice === '3') {
+                etiqueta = 'GRAVE';
+            } else if (choice === '4') {
+                const other = prompt('Informe a nova etiqueta:');
+                if (other === null || !other.trim()) return;
+                etiqueta = other.trim();
+            } else {
+                return; // inválido
+            }
+
+            foundTask.etiquetas = etiqueta ? [etiqueta] : [];
+
+            const hIdx = db.history.findIndex(t => t.id === taskId);
+            if (hIdx !== -1) db.history[hIdx].etiquetas = foundTask.etiquetas;
+
+            saveAndRefresh();
+        }
+
+        function editResponsavel(taskId) {
+            // find task in any column
+            let foundTask = null;
+            ['todo', 'doing', 'done'].forEach(col => {
+                const idx = db.activeTasks[col].findIndex(t => t.id === taskId);
+                if (idx !== -1) foundTask = db.activeTasks[col][idx];
+            });
+            if (!foundTask) return;
+
+            const menu =
+                'Escolha responsável:\n' +
+                '1 - SEM RESPONSÁVEL\n' +
+                '2 - DANIEL\n' +
+                '3 - VINICIUS\n' +
+                '4 - GUILHERME\n' +
+                '5 - OUTRO (especifique)';
+            const choice = prompt(menu, '2');
+            if (choice === null) return; // cancelado
+
+            let responsavel;
+            if (choice === '1') {
+                responsavel = '';
+            } else if (choice === '2') {
+                responsavel = 'DANIEL';
+            } else if (choice === '3') {
+                responsavel = 'VINICIUS';
+            } else if (choice === '4') {
+                responsavel = 'GUILHERME';
+            } else if (choice === '5') {
+                const other = prompt('Informe o nome do responsável:');
+                if (other === null || !other.trim()) return;
+                responsavel = other.trim();
+            } else {
+                return; // inválido
+            }
+
+            foundTask.responsavel = responsavel;
+
+            const hIdx = db.history.findIndex(t => t.id === taskId);
+            if (hIdx !== -1) db.history[hIdx].responsavel = foundTask.responsavel;
+
+            saveAndRefresh();
+        }
+        
+        
+    </script>
+</body>
+</html>
